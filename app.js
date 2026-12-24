@@ -57,10 +57,10 @@ function draw(){
   const hit=all.filter(([,c])=>TESTS[filter](c)&&words.every(w=>/^\d+$/.test(w)?(said(c).match(/\d+/g)||[]).includes(w):said(c).includes(w))).sort(([,a],[,b])=>(rank[a.quality]??9)-(rank[b.quality]??9)||(b.date||'').localeCompare(a.date||''));
   $('count').textContent=!linked()?'Link Google Drive to see your clips.':all.length?`${hit.length} of ${all.length} clips`:'No clips yet. Tap Check for new.';
   $('list').replaceChildren(...hit.map(([id,c])=>{const i=el('img',{alt:'',className:'ph'});i.dataset.id=id;seen.observe(i);
-    return el('button',{className:'clip',onclick:()=>detail(id)},i,el('span',{},el('strong',{textContent:c.name}),el('span',{textContent:[c.lift,c.weight&&(/^\d/.test(c.weight)&&!/[a-z]{3}/.test(c.weight)?c.weight+' kg':c.weight==='not confirmed'?'weight not confirmed':c.weight)].filter(Boolean).join(', ')}),el('span',{className:'soft',textContent:`${Math.round(c.sec)} s${c.best?`, best ${c.best.join(' to ')} s`:''}`}),el('span',{className:'warn',textContent:flags(c)})))}));
+    return el('button',{className:'clip',onclick:()=>detail(id)},i,el('span',{},el('strong',{textContent:c.name}),el('span',{textContent:[c.lift,c.weight&&(/^\d/.test(c.weight)&&!/[a-z]{3}/.test(c.weight)?c.weight+' kg':c.weight==='not confirmed'?'weight not confirmed':c.weight)].filter(Boolean).join(', ')}),el('span',{className:'soft',textContent:c.sec?`${Math.round(c.sec)} s${c.best?`, best ${c.best.join(' to ')} s`:''}`:'Could not be read yet'}),el('span',{className:'warn',textContent:flags(c)})))}));
 }
 async function detail(id){
-  const c=clips[open=id];$('dName').textContent=c.name;$('dSheet').removeAttribute('src');$('dSpec').textContent=`${c.w}×${c.h}, ${c.sec} s. ${flags(c)}`;$('ask').hidden=c.people!=='ask';
+  const c=clips[open=id];$('dName').textContent=c.name;$('dSheet').removeAttribute('src');$('dSpec').textContent=c.sec?`${c.w}×${c.h}, ${c.sec} s. ${flags(c)}`:'This clip could not be read yet.';$('ask').hidden=c.people!=='ask';
   $('dNote').textContent=[c.text&&`On-screen text: ${c.text}`,c.notes].filter(Boolean).join('\n');$('dNote').style.whiteSpace='pre-line';
   $('eLift').value=c.lift||'';$('eWeight').value=c.weight||'';$('eSide').value=c.side||'';$('eBest').value=(c.best||[]).join(' to ');$('dOpen').href=`https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;$('dMsg').textContent='';$('d').showModal();
   const s=await pic(id);if(s&&open===id)$('dSheet').src=s;
