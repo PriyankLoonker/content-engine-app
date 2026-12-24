@@ -1,5 +1,5 @@
 // Network first. The cache is only for opening the recorder without signal.
-const C='ce-2',F=['./','index.html','app.js','manifest.webmanifest','icon-180.png','fonts/oswald-600.woff2','fonts/barlow-500.woff2','fonts/barlow-600.woff2'];
+const C='ce-3',F=['./','index.html','app.js','manifest.webmanifest','icon-180.png','fonts/oswald-600.woff2','fonts/barlow-500.woff2','fonts/barlow-600.woff2'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(F)))});
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{

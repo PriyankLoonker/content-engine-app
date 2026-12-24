@@ -35,69 +35,103 @@ $('rec').onclick=async()=>{
 $('pick').onclick=()=>$('file').click();$('file').onchange=()=>{const f=$('file').files[0];if(f)keep(f);$('file').value=''};
 $('drop').onclick=()=>{take=null;kv('delete','now');show()};
 const b64=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.slice(r.result.indexOf(',')+1));r.onerror=()=>no(Error('Could not read the recording'));r.readAsDataURL(b)});
+async function put(b,name,to,tell){const {session}=await post({type:'start',name,to,mime:b.type||'audio/mp4'}),step=6*1048576;let id='';for(let a=0;a<b.size;a+=step){tell(Math.round(a/b.size*100)+'%');id=(await post({type:'chunk',session,from:a,total:b.size,data:await b64(b.slice(a,a+step))})).id}return id}
 $('send').onclick=async()=>{
   const b=take;if(!b)return;$('send').disabled=true;
   try{let id='';
     const n=new Date(),p=x=>String(x).padStart(2,'0'),ext=/mp4|m4a/.test(b.type)?'m4a':/webm/.test(b.type)?'webm':(b.name||'').split('.').pop()||'m4a';
     const name=`${n.getFullYear()}-${p(n.getMonth()+1)}-${p(n.getDate())} ${p(n.getHours())}${p(n.getMinutes())} ${$('nm').value.trim()||'voice note'}.${ext}`;
-    const {session}=await post({type:'start',name,mime:b.type||'audio/mp4'}),step=6*1048576;
-    for(let a=0;a<b.size;a+=step){$('msg').textContent=`Saving ${Math.round(a/b.size*100)}%`;id=(await post({type:'chunk',session,from:a,total:b.size,data:await b64(b.slice(a,a+step))})).id}
+    id=await put(b,name,'notes',t=>$('msg').textContent='Saving '+t);
     const title=$('nm').value.trim()||'New Reel';take=null;$('nm').value='';await kv('delete','now');show();$('msg').textContent='';await start(id,title);go('reel',id);
   }catch(e){$('msg').textContent=e.message+'. The take is still on this phone.'}
   $('send').disabled=false;
 };
 // Reels
 const live=()=>Object.entries(reels).filter(([,r])=>!r.hidden).sort(([,a],[,b])=>(b.created||'').localeCompare(a.created||''));
-const stuck=r=>r.state==='writing'&&Date.now()-new Date(r.updated)>12*6e4;
+const busy=r=>r.state==='working'||r.state==='writing';
+const fresh=a=>{for(const r of Object.values(a)){if(r.state==='writing'){r.state='working';r.stage='write'}if(r.shots&&!r.script){r.script=r.shots.map(s=>s.say).filter(Boolean).join('\n');if(r.state==='story'||r.state==='approved')r.state='script'}}return a};
+const stuck=r=>busy(r)&&Date.now()-new Date(r.updated)>(r.stage==='cut'?30:12)*6e4;
 const change1=async(id,set,go)=>{reels[id]={...reels[id],...set,updated:new Date().toISOString()};await post({type:'reel',id,set,go})};
-const start=(id,title)=>change1(id,{state:'writing',doing:'',title,created:new Date().toISOString()},true);
+const work=(id,stage,more={})=>change1(id,{state:'working',stage,doing:'',error:'',note:'',...more},stage==='cut'?'cut':true);
+const start=(id,title)=>work(id,'write',{title,created:new Date().toISOString()});
 // One still out of the clip's twelve, the one nearest to that second.
 async function still(t,id,sec){t.dataset.want=id+sec;t.className='tile';t.textContent='';t.style.backgroundImage='';const c=clips[id],src=c&&await pic(id);if(!src||t.dataset.want!==id+sec)return;const n=Math.max(0,Math.min(11,Math.floor(sec/c.sec*12)));t.className='tile on';t.style.backgroundImage=`url(${src})`;t.style.backgroundPosition=`${n%4/3*100}% ${(n>>2)/2*100}%`}
-function shotTile(s,t=el('div',{className:'tile'})){if(s.kind==='clip')still(t,s.clip,s.from+s.seconds/2);else{t.dataset.want='';t.style.backgroundImage='';t.className='tile gap';t.textContent=s.kind==='ai'?'AI shot':'Film this'}return t}
-const SAY={writing:r=>stuck(r)?'Stopped. Open to try again':(r.doing||'Starting')+'…',story:()=>'Your turn: check the storyboard',approved:()=>'Approved',failed:()=>'Did not work. Open to try again'};
+function shotTile(s,t=el('div',{className:'tile'})){if(s.file){t.dataset.want='';t.textContent=s.file.thumb?'':'Your shot';t.className='tile';t.style.backgroundPosition='center';t.style.backgroundImage=s.file.thumb?`url(${s.file.thumb})`:''}else if(s.kind==='clip')still(t,s.clip,s.from+s.seconds/2);else{t.dataset.want='';t.style.backgroundImage='';t.className='tile gap';t.textContent='Needs a clip'}return t}
+const SAY={working:r=>stuck(r)?'Stopped. Open to try again':(r.doing||'Starting')+'…',script:()=>'Your turn: check the script',story:()=>'Your turn: check the shots',cut:()=>'Your video is ready',failed:()=>'Did not work. Open to try again'};
 function home(){
   const a=live();$('hMsg').textContent=!linked()?'First link your Google Drive. You do this once.':a.length?'':'No Reels yet. Tap New Reel and say your idea.';$('new').textContent=linked()?'New Reel':'Link Google Drive';
-  $('reels').replaceChildren(...a.map(([id,r])=>{const s=(r.shots||[]).find(x=>x.kind==='clip');return el('button',{className:'reel'+(/story|failed/.test(r.state)||stuck(r)?' turn':''),onclick:()=>go('reel',id)},s?shotTile(s):el('div',{className:'tile'}),el('span',{},el('strong',{textContent:r.title}),el('span',{className:r.state==='story'?'hot':'soft',textContent:(SAY[r.state]||(()=>''))(r)})))}));
+  $('reels').replaceChildren(...a.map(([id,r])=>{const s=(r.shots||[]).find(x=>x.kind==='clip');return el('button',{className:'reel'+(/script|story|cut|failed/.test(r.state)||stuck(r)?' turn':''),onclick:()=>go('reel',id)},s?shotTile(s):el('div',{className:'tile'}),el('span',{},el('strong',{textContent:r.title}),el('span',{className:r.state==='story'?'hot':'soft',textContent:(SAY[r.state]||(()=>''))(r)})))}));
 }
+const STEP={write:1,match:2,cut:3},AT={script:1,story:2,cut:3};
+const TAKES={write:'About two minutes.',match:'About five minutes. Every clip is looked at before it is used.',cut:'About fifteen minutes. The first one takes longer.'};
 function reel(){
   const id=now,r=reels[id],box=$('reel');if(!r)return go('home');
-  const step=r.state==='approved'?2:1,shots=r.shots||[],total=shots.reduce((n,s)=>n+s.seconds,0);$('ok').hidden=r.state!=='story';
-  const top=[el('div',{className:'top'},el('button',{textContent:'Back',onclick:()=>go('home')}),el('h1',{textContent:r.title})),el('ol',{className:'steps'},...['Idea','Storyboard','Edit','Ready'].map((t,i)=>el('li',{textContent:t,className:i<step?'did':i===step?'now':''})))];
-  const again=()=>el('button',{className:'go',textContent:'Try again',onclick:async e=>{e.target.disabled=true;try{await change1(id,{state:'writing',doing:'',error:''},true)}catch(x){r.state='failed';reels[id]={...r,error:x.message}}if(now===id)reel();poll()}});
-  if(r.state==='writing'&&!stuck(r))return box.replaceChildren(...top,el('div',{className:'work',role:'status'},el('div',{className:'dot'}),el('h2',{textContent:r.doing||'Starting'}),el('p',{className:'soft',textContent:'This takes about two minutes. You can close the app and come back.'})),drop(id));
-  if(r.state==='failed'||stuck(r))return box.replaceChildren(...top,el('p',{textContent:r.error||'It stopped halfway.'}),again(),drop(id));
-  let t=0;
-  box.replaceChildren(...top,...(r.state==='approved'?[el('p',{textContent:'Storyboard approved. Nothing is edited yet: the edit step is being built next, and it will start from here.'}),el('button',{textContent:'Change the storyboard',onclick:async()=>{try{await change1(id,{state:'story'})}catch(e){r.state='approved'}reel()}})]:[]),
-    el('p',{textContent:r.idea}),el('button',{className:'go',textContent:`Play storyboard, ${Math.round(total)} s`,onclick:()=>play(shots)}),
-    el('div',{style:'display:grid;gap:10px'},...shots.map((s,n)=>{const from=t;t+=s.seconds;const b=el('button',{className:'shot',onclick:()=>r.state==='story'&&edit(n)},shotTile(s),el('span',{},el('p',{className:'soft small',textContent:`${n+1}. ${from.toFixed(1)} to ${t.toFixed(1)} s`}),el('p',{className:'say',textContent:s.say||'(no words)'}),s.text?el('p',{className:'hot small',textContent:'On screen: '+s.text}):'',el('p',{className:'soft small',textContent:(s.kind==='clip'?(clips[s.clip]||{}).name+'. ':s.kind==='ai'?'To be made with AI: ':'You film: ')+s.picture})));return b})),
-    ...((r.left_out||[]).length?[el('h2',{textContent:'Also in your note'}),el('p',{className:'soft',textContent:'Each could be its own Reel: '+r.left_out.join('. ')+'.'})]:[]),
-    el('details',{},el('summary',{textContent:'What you said, word for word'}),el('p',{className:'soft',textContent:r.transcript||''})),drop(id));
+  const step=AT[r.state]||STEP[r.stage]||1,shots=r.shots||[],mine=s=>s.kind==='clip'||s.file,gaps=shots.filter(s=>!mine(s)).length;
+  $('ok').hidden=!/script|story/.test(r.state);$('yes').textContent=r.state==='script'?'Find my clips':'Make the video';$('yes').disabled=r.state==='story'&&gaps>0;
+  const back=(state,t)=>el('button',{textContent:t,onclick:async()=>{const was=r.state;try{await change1(id,{state})}catch(e){reels[id].state=was}reel();scrollTo(0,0)}});
+  const top=[el('div',{className:'top'},el('button',{textContent:'Back',onclick:()=>go('home')}),el('h1',{textContent:r.title})),el('ol',{className:'steps'},...['Idea','Script','Shots','Video'].map((t,i)=>el('li',{textContent:t,className:i<step?'did':i===step?'now':''})))];
+  const again=()=>el('button',{className:'go',textContent:'Try again',onclick:async e=>{e.target.disabled=true;const stage=r.stage||'write',note=r.note||'';try{await work(id,stage,{note})}catch(x){reels[id]={...r,state:'failed',error:x.message}}if(now===id)reel();poll()}});
+  if(busy(r)&&!stuck(r))return box.replaceChildren(...top,el('div',{className:'work',role:'status'},el('div',{className:'dot'}),el('h2',{textContent:r.doing||'Starting'}),el('p',{className:'soft',textContent:TAKES[r.stage]+' You can close the app and come back.'})),drop(id));
+  if(r.state==='failed'||stuck(r))return box.replaceChildren(...top,el('p',{textContent:r.error||'It stopped halfway.'}),again(),...(r.stage==='match'?[back('script','Back to the script')]:r.stage==='cut'?[back('story','Back to the shots')]:[]),drop(id));
+  const heard=el('details',{},el('summary',{textContent:'What you said, word for word'}),el('p',{className:'soft',textContent:r.transcript||''}));
+  if(r.state==='script'){
+    const t=el('textarea',{id:'script',value:r.script||'',rows:12}),n=el('p',{className:'soft'}),size=()=>{const w=t.value.trim().split(/\s+/).filter(Boolean).length,l=t.value.split('\n').filter(x=>x.trim()).length;n.textContent=`${l} shots, about ${Math.round(w/2.6+l*.2)} seconds`;t.style.height='auto';t.style.height=t.scrollHeight+4+'px'};t.setAttribute('aria-label','Script');t.oninput=size;
+    box.replaceChildren(...top,el('p',{textContent:r.idea||''}),el('p',{className:'soft',textContent:'These are the words you will hear. Edit them here. Each line is one shot.'}),t,n,
+      ...((r.left_out||[]).length?[el('h2',{textContent:'Also in your note'}),el('p',{className:'soft',textContent:'Each could be its own Reel: '+r.left_out.join('. ')+'.'})]:[]),heard,drop(id));return size()}
+  if(r.state==='cut')return done(id,r,box,top,back);
+  const total=shots.reduce((n,s)=>n+s.seconds,0);
+  box.replaceChildren(...top,...(gaps?[el('p',{className:'warn',textContent:`${gaps} ${gaps>1?'shots need':'shot needs'} a clip before the video can be made.`})]:[]),
+    el('button',{className:'go',textContent:`Play the shots, ${Math.round(total)} s`,onclick:()=>play(shots)}),
+    el('div',{style:'display:grid;gap:10px'},...shots.map((s,n)=>{const c=clips[s.clip];return el('button',{className:'shot'+(mine(s)?'':' turn'),onclick:()=>edit(n)},shotTile(s),el('span',{},el('p',{className:'say',textContent:s.say}),s.text?el('p',{className:'hot small',textContent:'On screen: '+s.text}):'',
+      el('p',{className:'small',textContent:s.file?'Your own shot':c?`${day(c.date)}, ${c.name.replace(/^\d{4}-\d\d-\d\d /,'')}, from ${s.from} s`:''}),el('p',{className:'soft small',textContent:s.file?s.life||'':s.picture}),
+      s.kind==='clip'&&!s.file&&!s.seen&&s.why!=='Your pick'?el('p',{className:'warn small',textContent:'Other people in this clip, so it was picked from its tags. Check it.'}):'',s.life&&!s.file?el('p',{className:'hot small',textContent:'Normal-life shot goes well here. Tap to add one.'}):''))})),
+    back('script','Back to the script'),heard,drop(id));
 }
-function drop(id){let sure=false;return el('button',{textContent:'Remove this Reel',onclick:async e=>{if(!sure){sure=true;return e.target.textContent='Tap again to remove. Your voice note stays in Drive.'}try{await change1(id,{hidden:true});go('home')}catch(x){delete reels[id].hidden;e.target.textContent=x.message}}})}
-$('yes').onclick=async()=>{const id=now;$('yes').disabled=true;try{await change1(id,{state:'approved'})}catch(e){reels[id].state='story';alertLine(e.message)}$('yes').disabled=false;reel()};
+const day=d=>{const x=new Date(d+'T12:00');return isNaN(x)?'':x.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})};
+// The finished video comes out of Drive in pieces, once, and stays in memory while the app is open.
+const films={};
+async function film(v,tell){if(films[v.id])return films[v.id];const parts=[],step=6*1048576;for(let a=0;a<v.size;a+=step){tell(Math.round(a/v.size*100)+'%');const d=(await post({type:'read',id:v.id,from:a,len:step})).data;parts.push(Uint8Array.from(atob(d),c=>c.charCodeAt(0)))}const b=new Blob(parts,{type:'video/mp4'});return films[v.id]={b,url:URL.createObjectURL(b)}}
+function done(id,r,box,top,back){
+  const v=r.video,vid=el('video',{controls:true,playsInline:true,className:'film'}),msg=el('p',{className:'soft',role:'status'}),save=el('button',{className:'go',textContent:'Save to iPhone',disabled:true});let f=null;
+  const get=()=>film(v,t=>msg.textContent='Loading your video '+t).then(x=>{f=x;vid.src=x.url;save.disabled=false;msg.textContent=''}).catch(e=>{msg.replaceChildren(e.message+'. ',el('button',{textContent:'Try again',onclick:get}))});
+  save.onclick=async()=>{const file=new File([f.b],r.title.replace(/[^\w -]/g,'')+'.mp4',{type:'video/mp4'});if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]})}catch(e){}}else el('a',{href:f.url,download:file.name}).click()};
+  box.replaceChildren(...top,vid,msg,save,
+    ...((v.weak||[]).length?[el('p',{className:'warn',textContent:`Listen closely to line ${v.weak.join(' and ')}. Some words may not have come out right.`})]:[]),
+    el('p',{className:'soft',textContent:`${Math.round(v.sec)} seconds. Saved in Drive: Content engine, Reels. The voice is an AI copy of yours, so turn on Instagram's AI label when you post.`}),
+    el('h2',{textContent:'Change it'}),el('div',{className:'row'},back('script','The words'),back('story','The shots')),
+    el('button',{textContent:'Same cut, new voice take',onclick:async()=>{try{await work(id,'cut')}catch(e){reels[id].state='cut';msg.textContent=e.message;return}reel();poll()}}),drop(id));get();
+}
+function drop(id){let sure=false;return el('button',{textContent:'Remove this Reel',onclick:async e=>{if(!sure){sure=true;return e.target.textContent='Tap again to remove. Everything stays in Drive.'}try{await change1(id,{hidden:true});go('home')}catch(x){delete reels[id].hidden;e.target.textContent=x.message}}})}
+const words=()=>$('script')?$('script').value.split('\n').map(x=>x.trim()).filter(Boolean).join('\n'):reels[now].script;
+$('yes').onclick=async()=>{const id=now,r={...reels[id]},script=words();if(!script)return;$('yes').disabled=true;try{r.state==='script'?await work(id,'match',{script}):await work(id,'cut')}catch(e){reels[id]={...r,script};alertLine(e.message)}$('yes').disabled=false;reel();poll();scrollTo(0,0)};
 const alertLine=t=>{$('fix').textContent=t;setTimeout(()=>$('fix').textContent='Change something',4000)};
-$('fix').onclick=()=>{$('cText').value='';$('cMsg').textContent='';$('c').showModal()};
-$('cSend').onclick=async()=>{const note=$('cText').value.trim(),id=now;if(!note)return $('cText').focus();$('cSend').disabled=true;$('cMsg').textContent='Sending';try{await change1(id,{state:'writing',doing:'',note},true);$('c').close();reel();poll()}catch(e){reels[id].state='story';$('cMsg').textContent=e.message}$('cSend').disabled=false};
+$('fix').onclick=()=>{const a=reels[now].state==='script';$('cHint').textContent=a?'Say it like you would to a writer. "Shorter. Open with the 40 line. More English."':'Say it like you would to an editor. "Use this morning\'s snatches in shot 2. Less gym."';$('cText').value='';$('cMsg').textContent='';$('c').showModal()};
+$('cSend').onclick=async()=>{const note=$('cText').value.trim(),id=now,r={...reels[id]},script=words();if(!note)return $('cText').focus();$('cSend').disabled=true;$('cMsg').textContent='Sending';try{await work(id,r.state==='script'?'write':'match',{note,script});$('c').close();reel();poll()}catch(e){reels[id]={...r,script};$('cMsg').textContent=e.message}$('cSend').disabled=false};
 
 // Change one shot by hand
 let ed=null;
-function edit(n){ed={n,...reels[now].shots[n]};$('sT').textContent='Shot '+(n+1);$('sSay').value=ed.say;$('sText').value=ed.text;$('sSec').value=ed.seconds;$('sQ').value='';$('sMsg').textContent='';look();picks();$('s').showModal()}
-function look(){const c=ed.kind==='clip'&&clips[ed.clip];$('sFrom').disabled=!c;if(c){$('sFrom').max=Math.max(0,c.sec-ed.seconds);ed.from=Math.min(ed.from||0,+$('sFrom').max);$('sFrom').value=ed.from}$('sFromT').textContent=c?`Starts at ${ed.from} s of ${c.name}`:'No clip yet. Pick one below, or leave it';shotTile(ed,$('sTile'))}
-function picks(){const w=$('sQ').value.toLowerCase().split(/\s+/).filter(Boolean),a=Object.entries(clips).filter(([,c])=>TESTS.ready(c)&&c.sec&&match(c,w)).slice(0,30);$('picks').replaceChildren(...a.map(([id,c])=>{const t=el('div',{className:'tile'});lazy(t,()=>still(t,id,(c.best||[0])[0]+1));return el('button',{className:id===ed.clip?'sel':'',onclick:()=>{ed.kind='clip';ed.clip=id;ed.from=(c.best||[0])[0];look();picks()}},t,el('span',{textContent:c.name.replace(/^\d{4}-/,'')}))}))}
-$('sFrom').oninput=()=>{ed.from=+$('sFrom').value;look()};$('sSec').onchange=()=>{ed.seconds=Math.max(1,Math.min(8,+$('sSec').value||3));$('sSec').value=ed.seconds;look()};$('sQ').oninput=picks;
+function edit(n){ed={n,...reels[now].shots[n]};$('sT').textContent='Shot '+(n+1);$('sSay').textContent=ed.say;$('lifeBox').hidden=!!ed.proof;$('lifeT').textContent=ed.life||'A normal moment from your day';$('lifeDrop').hidden=!ed.file;$('lifeMsg').textContent='';$('sText').value=ed.text||'';$('sQ').value='';$('sMsg').textContent='';look();picks();$('s').showModal()}
+function look(){const c=ed.kind==='clip'&&clips[ed.clip];$('sFrom').disabled=!c||!!ed.file;if(c){$('sFrom').max=Math.max(0,c.sec-ed.seconds);ed.from=Math.min(ed.from||0,+$('sFrom').max);$('sFrom').value=ed.from}$('sFromT').textContent=ed.file?'Using your own shot':c?`Starts at ${ed.from} s of ${c.name}`:ed.picture;shotTile(ed,$('sTile'))}
+function picks(){const w=$('sQ').value.toLowerCase().split(/\s+/).filter(Boolean),a=Object.entries(clips).filter(([,c])=>TESTS.ready(c)&&c.sec&&match(c,w)).slice(0,30);$('picks').replaceChildren(...a.map(([id,c])=>{const t=el('div',{className:'tile'});lazy(t,()=>still(t,id,(c.best||[0])[0]+1));return el('button',{className:id===ed.clip?'sel':'',onclick:()=>{ed.kind='clip';ed.file=null;$('lifeDrop').hidden=true;ed.clip=id;ed.from=(c.best||[0])[0];look();picks()}},t,el('span',{textContent:c.name.replace(/^\d{4}-/,'')}))}))}
+$('sFrom').oninput=()=>{ed.from=+$('sFrom').value;look()};$('sQ').oninput=picks;
 async function saveShots(shots){const id=now,old=reels[id].shots;$('sMsg').textContent='Saving';try{await change1(id,{shots});$('s').close();reel()}catch(e){reels[id].shots=old;$('sMsg').textContent=e.message}}
-$('sSave').onclick=()=>{const {n,...x}=ed,a=[...reels[now].shots];if(x.kind==='clip'&&clips[x.clip].sec<x.seconds)return $('sMsg').textContent='The clip is shorter than the shot.';const was=a[n];x.say=$('sSay').value.trim();x.text=$('sText').value.trim();if(x.clip!==was.clip){x.picture=clips[x.clip].lift;x.why='Your pick'}a[n]=x;saveShots(a)};
-$('sDel').onclick=()=>{const a=reels[now].shots.filter((_,i)=>i!==ed.n);if(!a.length)return $('sMsg').textContent='A Reel needs at least one shot.';saveShots(a)};
+$('sSave').onclick=()=>{const {n,...x}=ed,a=[...reels[now].shots];const was=a[n];if(!x.file)delete x.file;x.text=$('sText').value.trim();if(x.clip&&(x.clip!==was.clip||x.from!==was.from)){x.picture=clips[x.clip].lift;x.why='Your pick'}a[n]=x;saveShots(a)};
+// A normal-life shot: filmed on the phone, or made in an AI video tool from a photo of him.
+const PROMPT=t=>`Vertical 9:16 video, 5 seconds, realistic, natural light, handheld phone look. The man in my reference photo, same face, beard, hair and build, everyday clothes. ${t} One continuous shot, small natural movement. No other faces, no children, no exercise, no weights, no text, no logos.`;
+$('lifeCopy').onclick=async()=>{try{await navigator.clipboard.writeText(PROMPT(ed.life||'He drinks chai on his balcony in the morning.'));$('lifeMsg').textContent='Copied. Paste it with a clear photo of you.'}catch(e){$('lifeMsg').textContent=PROMPT(ed.life||'')}};
+$('lifeAdd').onclick=()=>$('lifeFile').click();$('lifeDrop').onclick=()=>{ed.file=null;$('lifeDrop').hidden=true;look()};
+const thumb=f=>new Promise(ok=>{const v=el('video',{muted:true,playsInline:true,src:URL.createObjectURL(f)}),end=x=>{URL.revokeObjectURL(v.src);ok(x)};setTimeout(()=>end(''),6000);v.onloadeddata=()=>v.currentTime=Math.min(1,v.duration/2);v.onseeked=()=>{try{const c=el('canvas',{width:120,height:213}),k=Math.max(120/v.videoWidth,213/v.videoHeight),w=v.videoWidth*k,h=v.videoHeight*k;c.getContext('2d').drawImage(v,(120-w)/2,(213-h)/2,w,h);end(c.toDataURL('image/jpeg',.6))}catch(e){end('')}};v.onerror=()=>end('');v.load()});
+$('lifeFile').onchange=async()=>{const f=$('lifeFile').files[0],mine=ed;$('lifeFile').value='';if(!f)return;$('sSave').disabled=true;try{const pic=await thumb(f),id=await put(f,new Date().toISOString().slice(0,10)+' '+(mine.life||f.name).slice(0,60)+'.'+(f.name.split('.').pop()||'mp4'),'broll',t=>$('lifeMsg').textContent='Saving '+t);mine.file={id,size:f.size,thumb:pic};if(ed===mine){$('lifeMsg').textContent='Saved to Drive. Tap Save shot to use it.';$('lifeDrop').hidden=false;look()}}catch(e){$('lifeMsg').textContent=e.message}$('sSave').disabled=false};
 
 // Plays the stills at the real pace, so the timing can be judged before anything is edited.
-let pt=0;function play(shots){let n=0;const total=shots.reduce((a,s)=>a+s.seconds,0);let gone=0;const next=()=>{if(n>=shots.length)return stop();const s=shots[n++];shotTile(s,$('pTile'));$('pText').textContent=s.text;$('pSay').textContent=s.say;gone+=s.seconds;$('pBar').style.transition='none';$('pBar').offsetWidth;$('pBar').style.transition=`width ${s.seconds}s linear`;$('pBar').style.width=gone/total*100+'%';pt=setTimeout(next,s.seconds*1000)};$('pBar').style.width=0;Promise.all(shots.filter(s=>s.kind==='clip').map(s=>pic(s.clip))).then(()=>$('player').open&&next());$('player').showModal()}
+let pt=0;function play(shots){let n=0;const total=shots.reduce((a,s)=>a+s.seconds,0);let gone=0;const next=()=>{if(n>=shots.length)return stop();const s=shots[n++];shotTile(s,$('pTile'));$('pText').textContent=s.text;$('pSay').textContent=s.say;gone+=s.seconds;$('pBar').style.transition='none';$('pBar').offsetWidth;$('pBar').style.transition=`width ${s.seconds}s linear`;$('pBar').style.width=gone/total*100+'%';pt=setTimeout(next,s.seconds*1000)};$('pBar').style.width=0;Promise.all(shots.filter(s=>s.kind==='clip'&&!s.file).map(s=>pic(s.clip))).then(()=>$('player').open&&next());$('player').showModal()}
 const stop=()=>{clearTimeout(pt);$('player').close()};$('pStop').onclick=stop;$('player').onclose=()=>clearTimeout(pt);
 
 // Looks again every few seconds, only while something is being written.
-let timer=0;function poll(){clearTimeout(timer);if(!document.hidden&&live().some(([,r])=>r.state==='writing'&&!stuck(r)))timer=setTimeout(async()=>{await getReels();poll()},5000)}
-async function getReels(){try{const was=JSON.stringify(reels[now]),a=(await post({type:'reels'})).reels;reels=a;if(at==='home')home();if(at==='reel'&&JSON.stringify(reels[now])!==was)reel()}catch(e){if(at==='home')$('hMsg').textContent=e.message}}
+let timer=0;function poll(){clearTimeout(timer);if(!document.hidden&&live().some(([,r])=>busy(r)&&!stuck(r)))timer=setTimeout(async()=>{await getReels();poll()},5000)}
+async function getReels(){try{const was=JSON.stringify(reels[now]),a=fresh((await post({type:'reels'})).reels);reels=a;if(at==='home')home();if(at==='reel'&&JSON.stringify(reels[now])!==was)reel()}catch(e){if(at==='home')$('hMsg').textContent=e.message}}
 // A voice note without a Reel gets one by itself.
-async function claim(){try{for(const n of (await post({type:'notes'})).notes)if(!reels[n.id])await change1(n.id,{state:'writing',doing:'',title:n.name.replace(/^[\d\- ]+|\.\w+$/g,'')||'New Reel',created:n.createdTime},true);home()}catch(e){}}
+async function claim(){try{for(const n of (await post({type:'notes'})).notes)if(!reels[n.id])await work(n.id,'write',{title:n.name.replace(/^[\d\- ]+|\.\w+$/g,'')||'New Reel',created:n.createdTime});home()}catch(e){}}
 
 // Clips
 const TESTS={all:()=>true,ask:c=>c.people==='ask',ready:c=>/me|others/.test(c.people),talking:c=>/talking/.test(c.mode||''),text:c=>!!c.text,kid:c=>c.people==='child'};

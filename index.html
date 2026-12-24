@@ -58,17 +58,18 @@ input[type=range]{padding:0;border:0;accent-color:var(--hot)}details summary{cur
 #picks{display:grid;grid-auto-flow:column;grid-auto-columns:84px;gap:8px;overflow-x:auto;padding-bottom:4px}#picks button{padding:0;border:2px solid transparent;font-size:12px;font-weight:500;min-height:0;text-align:left;overflow:hidden}#picks .sel{border-color:var(--hot)}#picks span{display:block;padding:4px}
 #player{padding:0;background:#000;height:100dvh;max-height:none;width:100vw;margin:0;border-radius:0}#player>div{height:100%;position:relative;display:block}#pTile{height:100%;max-width:56.25dvh;margin:auto;border-radius:0;font-size:24px}#pText{position:absolute;top:16%;left:8%;right:8%;text-align:center;font:600 30px/1.15 Oswald,sans-serif;text-shadow:0 2px 8px #000}#pSay{position:absolute;bottom:20%;left:6%;right:6%;text-align:center;font-size:21px;font-weight:600;text-shadow:0 1px 6px #000,0 0 3px #000}#pStop{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));left:16px;right:16px;background:rgba(0,0,0,.6)}#pBar{position:absolute;top:env(safe-area-inset-top);left:0;height:4px;background:var(--hot)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.film{width:100%;max-height:72dvh;aspect-ratio:9/16;background:#000;border-radius:12px;display:block}.shot.turn{border-color:var(--hot)}#script{font-size:19px;line-height:1.55;overflow:hidden}.go[disabled]{opacity:.5}
 </style>
 </head>
 <body>
 <main class="page" id="home"><div class="top"><h1>Reels</h1><button id="link">Drive</button></div>
   <button class="go" id="new">New Reel</button><p id="hMsg" class="soft" role="status"></p><div id="reels" style="display:grid;gap:10px"></div></main>
 <main class="page" id="make" hidden><div class="top"><button data-home>Back</button><h1>New Reel</h1></div>
-  <ol class="steps"><li class="now">Idea</li><li>Storyboard</li><li>Edit</li><li>Ready</li></ol>
-  <p class="soft">Say it as it comes. Hindi, English or both. The app picks the strongest idea and writes the Reel from it.</p>
+  <ol class="steps"><li class="now">Idea</li><li>Script</li><li>Shots</li><li>Video</li></ol>
+  <p class="soft">Say it as it comes. Hindi, English or both. The app picks the strongest idea and writes a script for you to check.</p>
   <button class="go" id="rec">Record</button>
   <div class="row" id="pickRow"><button id="pick">Use a voice memo instead</button><input type="file" id="file" accept="audio/*,.m4a" hidden></div>
-  <div id="take" hidden style="display:grid;gap:10px"><audio id="play" controls style="width:100%"></audio><label>Name it, if you like<input id="nm" maxlength="60" autocomplete="off"></label><button class="go" id="send">Make my Reel</button><button id="drop">Delete this take</button></div>
+  <div id="take" hidden style="display:grid;gap:10px"><audio id="play" controls style="width:100%"></audio><label>Name it, if you like<input id="nm" maxlength="60" autocomplete="off"></label><button class="go" id="send">Write my script</button><button id="drop">Delete this take</button></div>
   <p id="msg" role="status"></p></main>
 <main class="page" id="reel" hidden></main>
 <main class="page" id="clips" hidden><div class="head"><h1>Clips</h1><button id="scan">Check for new</button></div>
@@ -80,12 +81,13 @@ input[type=range]{padding:0;border:0;accent-color:var(--hot)}details summary{cur
   <div id="ask"><p style="margin-bottom:10px">Who can you see in this clip? Watch for people walking past. Only clips with just you are sent to Gemini for tags.</p><div class="row"><button data-who="me">Just me</button><button data-who="others">Other people</button><button data-who="child">A child</button></div></div>
   <p id="dNote"></p><label>Lift<input id="eLift"></label><label>Weight<input id="eWeight"></label><label>Side<input id="eSide"></label><label>Best seconds<input id="eBest" inputmode="decimal"></label>
   <a id="dOpen" target="_blank" rel="noopener">Watch in Drive</a><p id="dMsg" role="status"></p><button class="go" id="dSave">Save tags</button><button data-close>Close</button></div></dialog>
-<dialog id="c" aria-labelledby="cT"><div><h2 id="cT">What should change?</h2><p class="soft">Say it like you would to an editor. "Shorter. Start with the snatch. Less English."</p><textarea id="cText" rows="4" aria-label="Your notes"></textarea><p id="cMsg" role="status"></p><button class="go" id="cSend">Rewrite it</button><button data-close>Close</button></div></dialog>
+<dialog id="c" aria-labelledby="cT"><div><h2 id="cT">What should change?</h2><p class="soft" id="cHint"></p><textarea id="cText" rows="4" aria-label="Your notes"></textarea><p id="cMsg" role="status"></p><button class="go" id="cSend">Change it</button><button data-close>Close</button></div></dialog>
 <dialog id="s" aria-labelledby="sT"><div><h2 id="sT" tabindex="-1" autofocus style="outline:0"></h2>
-  <div class="shot" style="padding:0;background:none"><div class="tile" id="sTile"></div><div style="display:grid;gap:10px"><label><span id="sFromT"></span><input type="range" id="sFrom" min="0" step="0.5"></label><label>Length in seconds<input id="sSec" type="number" inputmode="decimal" min="1" max="8" step="0.5"></label></div></div>
-  <label>You say<textarea id="sSay" rows="2"></textarea></label><label>Text on screen<input id="sText" maxlength="60"></label>
+  <div class="shot" style="padding:0;background:none"><div class="tile" id="sTile"></div><div style="display:grid;gap:10px"><label><span id="sFromT"></span><input type="range" id="sFrom" min="0" step="0.5"></label><p id="sSay" class="say"></p></div></div>
+  <label>Text on screen<input id="sText" maxlength="60"></label>
   <label>Swap the clip<input type="search" id="sQ" placeholder="snatch, terrace, gym"></label><div id="picks"></div>
-  <p id="sMsg" role="status"></p><button class="go" id="sSave">Save shot</button><div class="row"><button id="sDel">Remove shot</button><button data-close>Close</button></div></div></dialog>
+  <div id="lifeBox" class="note" style="display:grid;gap:10px"><h2>Or a normal-life shot</h2><p id="lifeT"></p><p class="soft">Film it on your phone, or copy the prompt into an AI video tool with a photo of you. Then add the video here.</p><div class="row"><button id="lifeAdd">Add a video</button><button id="lifeCopy">Copy AI prompt</button></div><input type="file" id="lifeFile" accept="video/*" hidden><button id="lifeDrop" hidden>Go back to my clip</button><p id="lifeMsg" role="status"></p></div>
+  <p id="sMsg" role="status"></p><button class="go" id="sSave">Save shot</button><button data-close>Close</button></div></dialog>
 <dialog id="player" aria-label="Storyboard playing"><div><div class="tile" id="pTile"></div><div id="pBar"></div><p id="pText"></p><p id="pSay"></p><button id="pStop">Stop</button></div></dialog>
 <dialog id="l" aria-labelledby="lT"><div><h2 id="lT">Link Google Drive</h2><p class="soft">The key stays on this phone.</p>
   <label>Web address<input id="lUrl" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url"></label><label>Key<input id="lKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
