@@ -44,25 +44,49 @@ label{display:grid;gap:5px;color:var(--soft)}label input{color:var(--ink)}
 #rec{min-height:150px;font:600 30px/1.1 Oswald,sans-serif;border-radius:16px}#rec.on{background:var(--ink)}
 .note{border-top:1.5px solid var(--line);padding:12px 0}
 a{color:var(--ink)}
+#home{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+.top{display:flex;align-items:center;gap:10px}.top h1{flex:1;font-size:28px;overflow-wrap:anywhere}.top button{flex:none}
+.reel{display:grid;grid-template-columns:64px 1fr;gap:14px;text-align:left;align-items:center;background:var(--up);border-color:transparent;padding:10px;width:100%;font-weight:500}
+.reel strong{display:block;font-size:19px;line-height:1.2}.reel.turn{border-color:var(--hot)}.hot{color:var(--hot)}
+.tile{background:#000 center/cover;border-radius:6px;aspect-ratio:9/16;width:100%;display:grid;place-items:center;text-align:center;font-size:13px;color:var(--soft);overflow:hidden;padding:0}.tile.on{background-size:400% 300%}.tile.gap{background:#2b2f36;color:var(--ink);padding:4px}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;list-style:none;margin:0;padding:0;font-size:14px;color:var(--soft)}.steps li{border-top:4px solid var(--line);padding-top:6px}.steps .did{border-color:var(--ink)}.steps .now{border-color:var(--hot);color:var(--ink);font-weight:600}
+.shot{display:grid;grid-template-columns:78px 1fr;gap:12px;text-align:left;background:var(--up);border-color:transparent;padding:10px;width:100%;font-weight:500;align-items:start}.shot p{margin-bottom:4px}.say{font-size:18px;line-height:1.35}.small{font-size:15px}
+.bar{position:fixed;inset:auto 0 0;background:var(--up);border-top:1.5px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:2}.bar>div{max-width:608px;margin:auto;display:flex;gap:8px}.bar button{flex:1;min-height:54px}
+textarea{width:100%;font:500 17px/1.4 Barlow,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:12px}
+input[type=range]{padding:0;border:0;accent-color:var(--hot)}details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}details p{white-space:pre-line}
+.work{padding:44px 0;display:grid;gap:14px;justify-items:center;text-align:center}.dot{width:44px;height:44px;border-radius:50%;border:5px solid var(--line);border-top-color:var(--hot);animation:r 1s linear infinite}@keyframes r{to{transform:rotate(1turn)}}
+#picks{display:grid;grid-auto-flow:column;grid-auto-columns:84px;gap:8px;overflow-x:auto;padding-bottom:4px}#picks button{padding:0;border:2px solid transparent;font-size:12px;font-weight:500;min-height:0;text-align:left;overflow:hidden}#picks .sel{border-color:var(--hot)}#picks span{display:block;padding:4px}
+#player{padding:0;background:#000;height:100dvh;max-height:none;width:100vw;margin:0;border-radius:0}#player>div{height:100%;position:relative;display:block}#pTile{height:100%;max-width:56.25dvh;margin:auto;border-radius:0;font-size:24px}#pText{position:absolute;top:16%;left:8%;right:8%;text-align:center;font:600 30px/1.15 Oswald,sans-serif;text-shadow:0 2px 8px #000}#pSay{position:absolute;bottom:20%;left:6%;right:6%;text-align:center;font-size:21px;font-weight:600;text-shadow:0 1px 6px #000,0 0 3px #000}#pStop{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));left:16px;right:16px;background:rgba(0,0,0,.6)}#pBar{position:absolute;top:env(safe-area-inset-top);left:0;height:4px;background:var(--hot)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
-<main class="page" id="ideas"><h1>New idea</h1>
-  <p class="soft">Say it as it comes. Hindi, English or both.</p>
+<main class="page" id="home"><div class="top"><h1>Reels</h1><button id="link">Drive</button></div>
+  <button class="go" id="new">New Reel</button><p id="hMsg" class="soft" role="status"></p><div id="reels" style="display:grid;gap:10px"></div></main>
+<main class="page" id="make" hidden><div class="top"><button data-home>Back</button><h1>New Reel</h1></div>
+  <ol class="steps"><li class="now">Idea</li><li>Storyboard</li><li>Edit</li><li>Ready</li></ol>
+  <p class="soft">Say it as it comes. Hindi, English or both. The app picks the strongest idea and writes the Reel from it.</p>
   <button class="go" id="rec">Record</button>
-  <div class="row"><button id="pick">Use a voice memo instead</button><input type="file" id="file" accept="audio/*,.m4a" hidden></div>
-  <div id="take" hidden style="display:grid;gap:10px"><audio id="play" controls style="width:100%"></audio><label>Name it, if you like<input id="nm" maxlength="60" autocomplete="off"></label><button class="go" id="send">Save to Drive</button><button id="drop">Delete this take</button></div>
-  <p id="msg" role="status"></p>
-  <h2>Saved voice notes</h2><div id="notes"></div></main>
+  <div class="row" id="pickRow"><button id="pick">Use a voice memo instead</button><input type="file" id="file" accept="audio/*,.m4a" hidden></div>
+  <div id="take" hidden style="display:grid;gap:10px"><audio id="play" controls style="width:100%"></audio><label>Name it, if you like<input id="nm" maxlength="60" autocomplete="off"></label><button class="go" id="send">Make my Reel</button><button id="drop">Delete this take</button></div>
+  <p id="msg" role="status"></p></main>
+<main class="page" id="reel" hidden></main>
 <main class="page" id="clips" hidden><div class="head"><h1>Clips</h1><button id="scan">Check for new</button></div>
   <input type="search" id="q" aria-label="Search clips" placeholder="snatch, 28, terrace, talking">
   <div class="chips" id="chips"></div><p class="soft" id="count" role="status"></p><div id="list"></div></main>
-<nav class="tabs"><div><button data-tab="ideas" aria-current="page">Ideas</button><button data-tab="clips">Clips</button><button id="link">Drive</button></div></nav>
+<nav class="tabs"><div><button data-tab="home" aria-current="page">Reels</button><button data-tab="clips">Clips</button></div></nav>
+<div class="bar" id="ok" hidden><div><button id="fix">Change something</button><button class="go" id="yes" style="font-size:18px">Approve</button></div></div>
 <dialog id="d" aria-labelledby="dName"><div><h2 id="dName" tabindex="-1" autofocus style="outline:0"></h2><img id="dSheet" alt="Twelve stills from the clip"><p class="soft" id="dSpec"></p>
   <div id="ask"><p style="margin-bottom:10px">Who can you see in this clip? Watch for people walking past. Only clips with just you are sent to Gemini for tags.</p><div class="row"><button data-who="me">Just me</button><button data-who="others">Other people</button><button data-who="child">A child</button></div></div>
   <p id="dNote"></p><label>Lift<input id="eLift"></label><label>Weight<input id="eWeight"></label><label>Side<input id="eSide"></label><label>Best seconds<input id="eBest" inputmode="decimal"></label>
   <a id="dOpen" target="_blank" rel="noopener">Watch in Drive</a><p id="dMsg" role="status"></p><button class="go" id="dSave">Save tags</button><button data-close>Close</button></div></dialog>
+<dialog id="c" aria-labelledby="cT"><div><h2 id="cT">What should change?</h2><p class="soft">Say it like you would to an editor. "Shorter. Start with the snatch. Less English."</p><textarea id="cText" rows="4" aria-label="Your notes"></textarea><p id="cMsg" role="status"></p><button class="go" id="cSend">Rewrite it</button><button data-close>Close</button></div></dialog>
+<dialog id="s" aria-labelledby="sT"><div><h2 id="sT" tabindex="-1" autofocus style="outline:0"></h2>
+  <div class="shot" style="padding:0;background:none"><div class="tile" id="sTile"></div><div style="display:grid;gap:10px"><label><span id="sFromT"></span><input type="range" id="sFrom" min="0" step="0.5"></label><label>Length in seconds<input id="sSec" type="number" inputmode="decimal" min="1" max="8" step="0.5"></label></div></div>
+  <label>You say<textarea id="sSay" rows="2"></textarea></label><label>Text on screen<input id="sText" maxlength="60"></label>
+  <label>Swap the clip<input type="search" id="sQ" placeholder="snatch, terrace, gym"></label><div id="picks"></div>
+  <p id="sMsg" role="status"></p><button class="go" id="sSave">Save shot</button><div class="row"><button id="sDel">Remove shot</button><button data-close>Close</button></div></div></dialog>
+<dialog id="player" aria-label="Storyboard playing"><div><div class="tile" id="pTile"></div><div id="pBar"></div><p id="pText"></p><p id="pSay"></p><button id="pStop">Stop</button></div></dialog>
 <dialog id="l" aria-labelledby="lT"><div><h2 id="lT">Link Google Drive</h2><p class="soft">The key stays on this phone.</p>
   <label>Web address<input id="lUrl" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url"></label><label>Key<input id="lKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
   <p id="lMsg" role="status"></p><button class="go" id="lSave">Link</button><button data-close>Close</button></div></dialog>
